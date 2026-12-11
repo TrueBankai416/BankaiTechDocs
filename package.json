@@ -52,7 +52,7 @@
     "@rspack/cli": "^2.3.6",
     "@rspack/core": "^2.3.5",
     "cspell": "^10.6.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.15.0",
     "markdown-link-check": "^3.15.0",
