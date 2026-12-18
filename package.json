@@ -53,7 +53,7 @@
     "@rspack/core": "^2.3.7",
     "cspell": "^10.7.0",
     "eslint": "^10.17.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.0",
     "markdown-link-check": "^3.15.0",
     "prettier": "^3.9.10",
