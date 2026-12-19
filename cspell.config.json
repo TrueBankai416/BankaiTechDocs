@@ -634,7 +634,11 @@
     "rtttl",
     "sntp",
     "defaultfilters",
-    "microcontrollers"
+    "microcontrollers",
+    "WHOIS",
+    "unroutable",
+    "wgclient",
+    "findstr"
   ],
   "ignorePaths": [
     "blog/**",

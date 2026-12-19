@@ -1,0 +1,290 @@
+---
+title: Keeping Your Home IP Off Untrusted Networks
+tags: [Networking, Tailscale, UniFi, Privacy, Firewall, WireGuard, Travel Router, WebRTC]
+keywords: [Tailscale DERP, force relay, STUN, UniFi zone based firewall, GL.iNet ACL, travel router, home IP exposure, WebRTC, UniFi Protect remote access, Wireshark, tcpdump]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-19
+    note: "Initial guide covering Tailscale relay forcing, STUN blocking, travel router destination blocks, and verification"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+# **Keeping Your Home IP Off Untrusted Networks**
+
+When you reach your home lab from a work network, a hotel, or any WiFi you do not control, the owner of that network can see every destination address your devices talk to. Encryption hides what is inside a tunnel. It does not hide where the tunnel goes. If your laptop connects straight to your house, your home public IP ends up in someone else's firewall logs, and a WHOIS on that address points at your ISP and your town.
+
+This guide walks through how that exposure happens with Tailscale and UniFi cloud remote access, how to close each path on the home side and on a travel router, and how to prove with packet captures that nothing is leaking.
+
+## **What an Untrusted Network Can See**
+
+- **Destination IPs and ports** on every packet that leaves your device. This is the whole problem.
+- **DNS queries** if a device uses the network's resolver. The answer to a lookup for your home hostname is your home IP.
+- **TLS SNI** on HTTPS connections, which names the service even when the content is encrypted. A relay session to Tailscale is identifiable as Tailscale.
+- **Traffic patterns**. WireGuard has a recognizable handshake even on a non-standard port.
+
+What it cannot see is anything inside an encrypted tunnel. The goal is therefore simple. Every packet that leaves your device on an untrusted network should be addressed to a relay, a VPN provider, or a cloud service, and never to your house.
+
+## **The Three Leak Paths**
+
+### **1. Tailscale Direct Connections**
+
+Tailscale prefers direct peer-to-peer paths. To build one, each node asks a STUN server what its public IP and port look like from the outside, then advertises that endpoint to its peers through the coordination server. Peers send UDP probes to each other's endpoints until one gets through.
+
+Two things follow from that.
+
+- If a direct path succeeds, your laptop at work is sending WireGuard straight to your home IP.
+- Even if a direct path fails and the session rides a DERP relay, your laptop still **probes** the home endpoint it was told about. Those probes carry your home IP as the destination and show up in the network's logs just the same.
+
+Blocking inbound to the Tailscale port at home forces the relay, but it does nothing about the probes. The node at home still advertises the address.
+
+### **2. UniFi Cloud Remote Access**
+
+UniFi Protect and the UniFi console can be reached through Ubiquiti's cloud at unifi.ui.com. The cloud brokers the session, then the video or data channel goes **WebRTC peer to peer** to your console's public IP whenever it can, with Ubiquiti's TURN relay only as fallback.
+
+This has nothing to do with Tailscale. If your UniFi gateway holds a static public IP directly on its WAN port, that address is a host candidate in the ICE exchange. No STUN block anywhere changes that. Open the Protect live view from work and your laptop streams cameras straight from your home IP.
+
+### **3. Public Hostnames and DNS**
+
+Any service behind a reverse proxy at home resolves to your home IP. Visiting one of those hostnames from an untrusted network leaks the address twice. Once in the DNS answer if the network's resolver was used, and once in the connection itself.
+
+## **Home Side: UniFi Zone-Based Firewall**
+
+Two policies on the home gateway handle the Tailscale side. Both are under Settings, Policy Engine (or Firewall depending on version), Create Policy.
+
+### **Policy 1: Force the Relay**
+
+This stops remote peers completing a direct path to home nodes.
+
+| Field            | Value                                      |
+| ---------------- | ------------------------------------------ |
+| Name             | `Block Tailscale Direct \| Force DERP Relay` |
+| Source Zone      | External, Any                              |
+| Action           | Block                                      |
+| Destination Zone | Internal, Any                              |
+| Destination Port | Specific, `41641`                          |
+| IP Version       | Both                                       |
+| Protocol         | All                                        |
+
+Suggested description:
+
+> Drops External to Internal traffic destined for 41641, the Tailscale WireGuard listening port. Stops remote peers completing a direct NAT traversal path to home nodes, forcing all off-site Tailscale traffic through DERP relays over TCP 443. Does not affect LAN-to-LAN Tailscale.
+
+### **Policy 2: Stop Advertising the Home IP**
+
+This is the one that actually protects the address. Without STUN, a node behind NAT never learns its public endpoint and has nothing public to advertise. Remote peers are left with only private LAN candidates, which are unroutable from outside, and the relay.
+
+First create an IP group under Settings, Profiles, IP Groups containing the LAN addresses of every Tailscale device. Give each a DHCP reservation so the list stays true.
+
+| Field            | Value                                 |
+| ---------------- | ------------------------------------- |
+| Name             | `Block Tailscale STUN \| Hide Home IP` |
+| Source Zone      | Internal, IP Group = Tailscale nodes  |
+| Action           | Block                                 |
+| Destination Zone | External, Any                         |
+| Destination Port | Specific, `3478`                      |
+| IP Version       | Both                                  |
+| Protocol         | UDP                                   |
+
+Suggested description:
+
+> Prevents Tailscale nodes in the group from reaching Tailscale's STUN servers on UDP 3478. Without STUN a node cannot discover its public endpoint, so remote peers have no home IP to probe and all off-site traffic rides the DERP relay over TCP 443. LAN-to-LAN Tailscale connections are unaffected. Pairs with the inbound 41641 block. UPnP must stay off or Tailscale will obtain a public mapping anyway.
+
+:::warning[Port 3478 is not only Tailscale]
+FaceTime, WhatsApp, and Signal use TURN on 3478 for calls. If phones are in the group, their calls may degrade at home. Either leave phones out of the group and include only servers and PCs, or narrow the destination from Any to Domain `tailscale.com` so only Tailscale's relay servers are blocked. Domain matching relies on devices using the gateway for DNS.
+:::
+
+:::tip[Running your own STUN or TURN server]
+A coturn instance for Nextcloud Talk is unaffected. The policy blocks traffic **sent to** 3478 on the internet. Your server **receives** on 3478 through a port forward, and its replies ride the existing connection as return traffic.
+:::
+
+### **Turn Off UPnP**
+
+Tailscale also tries UPnP, NAT-PMP, and PCP to get a public mapping. With UPnP on, it would obtain an endpoint even with STUN blocked. Check Settings, Internet, your WAN, Advanced, and confirm UPnP is unchecked.
+
+### **Verify on a Home Node**
+
+```bash
+tailscale netcheck
+```
+
+Expected result: `UDP: false`, `PortMapping:` empty, and a nearby DERP region still listed with latency. The Tailscale admin console will show a "UDP blocked" health warning for the node. That is the intended state.
+
+Home-to-home connections keep working at full speed because nodes on the same LAN use their private addresses directly. Only off-site peers are relayed.
+
+### **Why This Does Not Cover the UniFi Gateway Itself**
+
+The STUN block works because Tailscale nodes sit on private addresses behind NAT. A UniFi gateway with a static public IP on its WAN port is not in that position. Its WAN address is simply on the interface and gets offered as a host candidate in any WebRTC session started through unifi.ui.com. The only home-side fix is disabling console Remote Access, which also disables cloud backups, Site Manager access, and push notifications. Most people will not want that trade, which is why the next section exists.
+
+## **Travel Router Side: Block the Destination**
+
+The robust fix for every app on every device you carry is a rule at your own edge that drops anything addressed to your home IP. Carry a small router, put your devices behind it, and let it enforce the rule regardless of what software is running on the laptop.
+
+The examples use a GL.iNet router running a WireGuard client to a commercial VPN provider. The same logic applies to a UniFi travel router using its VPN Client feature and zone-based policies.
+
+### **Make the Rule About the Destination, Not the Port**
+
+Blocking UDP 3478 on the travel router would not help. Connection attempts to home are ICE connectivity checks and WireGuard probes aimed at random high ports the laptop was told about through signaling. They never touch 3478. Block the destination address, any protocol.
+
+### **Cover Both Egress Paths**
+
+When the VPN client is up, traffic leaves through the tunnel interface, not the physical WAN. A rule that only names the WAN zone will not match. You need the block on both.
+
+On a GL.iNet under Network, ACL, four rules with your home IP in place of `203.0.113.25`:
+
+| Index | Name                     | Direction           | Match                         | Action |
+| ----- | ------------------------ | ------------------- | ----------------------------- | ------ |
+| 1     | Block Path to Home IP    | LAN → WAN           | Destination `203.0.113.25`    | Block  |
+| 2     | Block Path from Home IP  | WAN → LAN           | Source `203.0.113.25`         | Block  |
+| 3     | Block Path to Home IP 1  | LAN → wgclient1     | Destination `203.0.113.25`    | Block  |
+| 4     | Block Path from Home IP 1| wgclient1 → LAN     | Source `203.0.113.25`         | Block  |
+
+Set each to IPv4 and IPv6, protocol Any. If your home has an IPv6 prefix, add it as well, or disable IPv6 on the travel router's WAN.
+
+:::danger[Check the address twice]
+The first attempt at rule 3 in the setup this guide is based on had two digits transposed in the IP. The VPN path was wide open and a `curl` to the home IP returned a 403 from the home reverse proxy, proving the connection went through. Every other rule was correct. One typo undid the tunnel-side protection completely.
+:::
+
+The inbound rules 2 and 4 are backstops. Unsolicited inbound is dropped by NAT anyway, and they will not interrupt a mapping that already exists, but they document the intent and catch a mapping created by accident.
+
+### **Kill Switch and Encrypted DNS**
+
+- Enable the GL.iNet option to **block non-VPN traffic** so nothing leaks in the clear while the tunnel reconnects. On a UniFi travel router, use the kill switch toggle on the policy route, or a LAN to WAN block rule if your version lacks it.
+- Turn on encrypted DNS and make sure it goes **through the tunnel**. If DoH goes straight to a public resolver, the network sees TLS to that resolver. Inside the tunnel it sees nothing.
+
+### **OpenWrt Equivalent**
+
+If the router's ACL page does not expose the tunnel zone, the underlying firewall does. Destination zone `*` covers WAN and every VPN zone at once.
+
+```bash
+uci add firewall rule
+uci set firewall.@rule[-1].name='Block Home IP'
+uci set firewall.@rule[-1].src='lan'
+uci set firewall.@rule[-1].dest='*'
+uci set firewall.@rule[-1].dest_ip='203.0.113.25'
+uci set firewall.@rule[-1].proto='all'
+uci set firewall.@rule[-1].target='DROP'
+uci commit firewall
+/etc/init.d/firewall restart
+```
+
+## **Verification**
+
+Do not trust the rules. Capture.
+
+### **From the Laptop**
+
+Open Wireshark on the laptop's **physical** adapter, the WiFi or Ethernet one, not the Tailscale or WireGuard virtual adapter. Filter on your home address:
+
+```
+ip.addr == 203.0.113.25 || ipv6.addr == 2001:db8::/32
+```
+
+Then try to reach home deliberately:
+
+```powershell
+curl -m 5 -k -I https://203.0.113.25
+powershell -Command "Test-NetConnection 203.0.113.25 -Port 443"
+```
+
+**Blocked looks like this.** SYN packets with retransmissions and no SYN-ACK. `curl` reports a timeout. `TcpTestSucceeded : False`. Any STUN Binding Requests from the laptop have no responses.
+
+**Leaking looks like this.** A SYN-ACK within a few tens of milliseconds, a full handshake, and an HTTP response. If a reverse proxy answers, you will see a 403 or similar. `TcpTestSucceeded : True`.
+
+Run the test with the VPN client **up** and again with it **down**. Both must block.
+
+### **From the Router**
+
+The laptop capture only proves what the laptop sends. The router is where the network boundary is. SSH in and run:
+
+```bash
+tcpdump -ni any host 203.0.113.25
+```
+
+A working block produces lines only on the LAN side. Each packet appears on the WiFi radio, any bridge or multi-link interface, and `br-lan` marked `In`, all with the same timestamp. That is one packet observed on its way **into** the router.
+
+```
+04:08:04.700673 wlan12 P   IP 192.168.8.202.51512 > 203.0.113.25.43236: UDP, length 96
+04:08:04.700673 mld0   P   IP 192.168.8.202.51512 > 203.0.113.25.43236: UDP, length 96
+04:08:04.700673 br-lan In  IP 192.168.8.202.51512 > 203.0.113.25.43236: UDP, length 96
+```
+
+There must be **no** line marked `Out` on the WAN interface or the tunnel interface. Nothing from the home IP should appear in the other direction either, since nothing reached it to answer. To watch only the outside interfaces:
+
+```bash
+tcpdump -ni wgclient1 host 203.0.113.25
+tcpdump -ni eth0 host 203.0.113.25
+```
+
+Both should stay silent.
+
+### **Reading Leftover Traffic**
+
+After a block goes in you may still see packets **from** home arriving at the laptop for a while. Those ride a NAT mapping that existed before the rule. The remote ICE agent keeps knocking, and each knock refreshes the mapping. Toggle the router's WAN or VPN once, or reboot it, to flush the table.
+
+You may also see the laptop still **sending** probes to home with no replies. Something is still starting sessions through the cloud. The spacing doubles each time, 100 ms, 200 ms, 400 ms, 800 ms, which is ICE retransmission backoff. Find the app by reading the source UDP port from a packet and matching it:
+
+```powershell
+netstat -ano -p udp | findstr <port>
+```
+
+Match the PID in Task Manager. A browser tab with Protect or the console open at unifi.ui.com is the usual suspect. The UniFi Identity Endpoint desktop app, with no VPN or WiFi profiles enabled, produced no traffic toward home at all in testing, so do not assume it is the source without checking.
+
+## **Habits That Finish the Job**
+
+- **unifi.ui.com is safe once the travel router block is in.** The console still offers its public IP as a WebRTC candidate and the laptop still tries it, but the router drops those attempts and the session falls back to Ubiquiti's TURN relay. The untrusted network sees Ubiquiti, not your house. The console UI works normally. Protect live view through TURN is bandwidth limited and may stutter with several cameras open.
+- **Tailscale is the better path when you can use it.** The traffic stays inside a tunnel you control instead of a third party relay, and video holds up better over DERP than over TURN. For anything running on a Tailscale node, use its MagicDNS name and the application's port, for example `http://server:8080`. The DNS answer is a Tailscale address, so nothing about your home shows up in a lookup. For devices that cannot run Tailscale, such as the UniFi gateway itself, see the next section.
+- **Nothing of yours joins the untrusted WiFi directly.** Laptop and phone sit behind the travel router or stay on cellular. A phone on the network's WiFi with the Protect app signed in through the cloud makes the exact direct connection you just blocked on the laptop, with no router in front of it to drop the attempt.
+- **Close cloud tabs when you are done with them.** A Protect or console tab left open at unifi.ui.com keeps retrying its WebRTC session in the background, which is where the repeated connection attempts in the captures came from. The UniFi Identity Endpoint app on its own, with no VPN or WiFi profiles enabled, generated nothing toward home when tested.
+- **Avoid public hostnames** for services behind your home reverse proxy. Even with the connection blocked, the DNS lookup gives your home IP to whatever resolver the device is using.
+- **Leave console Remote Access on** if you need cloud backups, Site Manager, and notifications. The toggle itself leaks nothing. Only sessions you start from an untrusted network do, and the travel router now drops the direct half of those.
+
+## **Reaching the UniFi Console Over Tailscale**
+
+UniFi gateways do not run Tailscale. You reach them by their **LAN address** through a Tailscale **subnet router**, which is any Tailscale node on the home network that forwards traffic for the LAN. Tailscale's own documentation covers this in [Subnet routers](https://tailscale.com/kb/1019/subnets), and the [Tailscale guide](../Tailscale/Introduction.mdx#subnet-routing) in this section has the commands.
+
+The short version, using a home server that already runs Tailscale and a LAN of `192.168.9.0/24`:
+
+```bash
+# On the home server
+sudo tailscale set --advertise-routes=192.168.9.0/24
+
+# Or just the gateway, if you do not want the whole LAN reachable
+sudo tailscale set --advertise-routes=192.168.9.1/32
+```
+
+Then approve the route in the Tailscale admin console under the machine's route settings. The server needs IP forwarding enabled, which the Tailscale guide also covers. Windows clients accept advertised routes by default. On Linux and macOS:
+
+```bash
+tailscale set --accept-routes
+```
+
+From then on, with Tailscale connected on the laptop:
+
+- `https://192.168.9.1` reaches the console.
+- `https://192.168.9.1/protect` reaches Protect.
+- In the Protect mobile app, add the console by `192.168.9.1` as a direct connection instead of signing in through the cloud.
+
+Traffic goes laptop to DERP relay to the home server, then across the LAN to the gateway. The subnet router masquerades by default, so the gateway sees requests from the server's LAN address and needs no extra routes. The STUN block from earlier keeps the server's side of this relayed as well, so the home IP never appears as a destination.
+
+## **What This Does Not Do**
+
+- Tailscale's coordination server and DERP relays see both endpoints' public IPs. Ubiquiti's cloud sees your console. Your VPN provider sees the far end of every connection. None of them is the untrusted network, but none of them is nothing.
+- Sessions from before the rules existed are in whatever logs that network keeps.
+- A device that bypasses the travel router bypasses every rule on it.
+
+## **Quick Reference**
+
+| Where          | Rule                                                  | Purpose                                              |
+| -------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| Home gateway   | External → Internal, block port 41641                 | Force Tailscale off-site traffic onto DERP           |
+| Home gateway   | Internal → External, block UDP 3478 from Tailscale IPs | Nodes never learn or advertise the home public IP    |
+| Home gateway   | UPnP off                                              | No alternate way to obtain a public mapping          |
+| Travel router  | LAN → WAN and LAN → VPN, block destination home IP    | Every app on every device dies at your own edge      |
+| Travel router  | WAN → LAN and VPN → LAN, block source home IP         | Backstop against stray inbound mappings              |
+| Travel router  | Kill switch, encrypted DNS through tunnel             | Nothing in the clear during reconnects, no DNS leaks |
+| Laptop         | Wireshark on the physical adapter, filter on home IP  | Prove nothing is sent                                |
+| Router         | `tcpdump -ni any host <home ip>`                      | Prove nothing is forwarded                           |
+
+<BuyMeACoffeeButton />
