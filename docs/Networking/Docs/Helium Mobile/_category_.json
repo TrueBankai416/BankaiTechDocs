@@ -1,0 +1,8 @@
+{
+  "label": "Helium Mobile",
+  "key": "networking-helium-mobile",
+  "link": {
+    "type": "generated-index",
+    "description": "Guides and troubleshooting for Helium Mobile."
+  }
+}

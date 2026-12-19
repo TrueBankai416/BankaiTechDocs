@@ -1,0 +1,255 @@
+---
+title: Troubleshooting Helium Mobile Passpoint on UniFi
+description: Troubleshoot a Helium Mobile Wi-Fi conversion on UniFi, including missing rewards caused by a NAS-ID typo and a phone rejected during Passpoint authentication.
+tags: [Networking, Ubiquiti, UniFi, Helium Mobile, Passpoint, RADIUS]
+keywords:
+  [Helium Mobile, Helium Plus, UniFi, UDM Pro, Passpoint, RadSec, RADIUS, EAP-TLS, NAS-ID, hostapd]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-19
+    note: "Document Helium Mobile Passpoint troubleshooting on UniFi"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+This guide documents two separate problems with a Helium Mobile Wi-Fi conversion running on a UniFi Dream Machine Pro (UDM Pro) with four UniFi access points. It records which diagnostic steps were useful, which were dead ends, and how each problem ended.
+
+| Problem | Symptom | Outcome |
+| --- | --- | --- |
+| [Problem 1](#problem-1-no-rewards-after-rebuilding-the-udm-pro) | The Helium SSID worked after the UDM Pro was rebuilt, but the hotspot showed no data activity or rewards. | **Fixed.** Helium support found the NAS-ID was wrong. |
+| [Problem 2](#problem-2-one-phone-fails-authentication) | One phone fails to authenticate on every AP while another phone still connects. | **Unresolved.** Helium's RADIUS server rejects the phone; the reason is not yet known. |
+
+The setup follows Helium's [Ubiquiti Conversion Guide](https://docs.helium.com/mobile/helium-plus-ubiquiti/) and [Onboard Converted Networks](https://docs.helium.com/mobile/wifi-conversion-onboarding/) guide.
+
+## How the pieces fit together
+
+Knowing which device talks to which makes it much easier to pick the right place to look.
+
+- **Phone to Helium (Passpoint / EAP-TLS):** The phone authenticates with a client certificate from its Helium Mobile Passpoint profile. The AP only relays this exchange.
+- **AP to Helium (RadSec):** The AP sends RADIUS traffic to Helium's servers over TLS on TCP port `2083`, using the `cert.pem`, `key.pem`, and `ca.pem` files uploaded to the UniFi RADIUS profile. In this setup, each AP connected to Helium directly.
+- **Onboarding identity (NAS-ID):** The RadSec certificates are created for one onboarded hotspot and one NAS-ID. That NAS-ID must be identical to the custom NAS-ID configured on the Helium SSID.
+
+Two consequences follow from this:
+
+- The UDM Pro's built-in FreeRADIUS server is **not** part of the Helium authentication path, so its logs stay empty. Troubleshoot on the AP instead.
+- A phone connecting to the Helium SSID does not prove that rewards are being counted. Rewards depend on eligible carrier traffic being accounted for against the correct onboarded hotspot.
+
+## Verify the configuration first
+
+Before collecting logs, compare the UniFi configuration with Helium's [Ubiquiti Conversion Guide](https://docs.helium.com/mobile/helium-plus-ubiquiti/). Do not delete or recreate anything while checking.
+
+1. **Versions:** UniFi Network `8.4.54` or newer, and AP firmware `6.6.77` or `7.0.66` or newer, depending on the hardware release track.
+2. **RADIUS profile** (**Settings → Networks → RADIUS Servers**):
+   - **TLS** is enabled and the client certificate, private key, and CA certificate are uploaded.
+   - All three authentication servers from the guide are listed on port `2083`.
+   - **Accounting** is enabled with the same three servers, and **Interim Update Interval** is `300` seconds.
+3. **Helium SSID** (**Settings → WiFi**):
+   - **Hotspot Type** is `Passpoint` and **Security Protocol** is `WPA3 Enterprise`.
+   - The Helium RADIUS profile is selected as the external RADIUS profile.
+   - The **Custom** NAS-ID matches the NAS-ID used during Helium onboarding.
+
+:::note
+If the **Accounting** checkbox is greyed out, save the RADIUS profile with only the authentication servers, then reopen it to add the accounting servers. Helium's guide documents this as a UniFi interface bug.
+
+If you replaced older RadSec certificates, the guide also recommends restarting all APs so the new certificates are applied.
+:::
+
+## Problem 1: No rewards after rebuilding the UDM Pro
+
+### Symptoms
+
+The UDM Pro was factory reset and the Helium configuration was recreated by hand. Afterwards:
+
+- The Helium SSID was broadcasting and a phone could connect to it.
+- The hotspot was still listed in the Helium dashboard.
+- The dashboard showed no data activity, and the last rewards were from before the reset.
+- RADIUS accounting was enabled and the firmware met the requirements.
+
+### Cause and fix
+
+Helium support identified the cause: **the NAS-ID was wrong.** The NAS-ID entered while setting up the certificates had a typo and was one character off from the UDM Pro's actual MAC address. Once the NAS-ID was corrected, the hotspot worked normally again.
+
+This was easy to miss. The custom NAS-ID in UniFi was compared with the UDM Pro's MAC address and the two matched, which made the NAS-ID look correct. The mismatch was on the other side: the value registered with Helium was the one containing the typo.
+
+:::warning
+Checking that the NAS-ID in UniFi matches the controller's MAC address is not enough. It must match the NAS-ID that was registered with Helium, character for character.
+:::
+
+### Checking the NAS-ID
+
+1. Find the NAS-ID used when the certificates were created. It is the `--nas-id` value passed to the Helium Wallet CLI:
+
+   ```bash
+   history | grep -E -- '--nas-id|hotspots add mobile cert'
+   ```
+
+   The command you are looking for resembles the following:
+
+   ```bash
+   helium-wallet hotspots add mobile cert <HOTSPOT_KEY> --nas-id xx:xx:xx:xx:xx:xx --address "..."
+   ```
+
+2. Find the controller's MAC address in UniFi under **UniFi Devices**, by selecting the network controller.
+3. Find the custom NAS-ID on the Helium SSID under **Settings → WiFi**.
+4. Compare all three values one character at a time.
+
+In this case the original command was no longer in the shell history, so the registered value could not be checked locally. If you cannot recover it, ask Helium support to confirm the NAS-ID registered for your hotspot rather than assuming it is correct.
+
+:::warning
+Shell history and wallet output can contain onboarding tokens, wallet passwords, or private keys. Redact them before sharing any output.
+:::
+
+### Checks that did not help
+
+These were all run on the UDM Pro and none of them revealed the problem, because the APs talk to Helium directly:
+
+- `logread` does not exist on the UDM Pro. It is available on the APs.
+- `journalctl -u freeradius` returned no entries, and `/var/log/freeradius/radius.log` was empty.
+- `/var/log/messages` and `/var/log/auth.log` contained nothing about Helium authentication.
+- `ss -tnp` showed no connection on port `2083` from the gateway itself.
+- A running `freeradius` process only shows that the gateway's own RADIUS server is up.
+- `/etc/freeradius/3.0/sites-available/tls` states that RadSec is disabled. This is a stock template file and is unrelated to the Helium configuration.
+
+## Problem 2: One phone fails authentication
+
+Some weeks after the NAS-ID was corrected, one phone stopped connecting to the Helium SSID while a second phone on the same network kept working. UniFi reported the failure at the authentication stage. An AP firmware update happened around the same time, but it has not been shown to be the cause.
+
+Because the second phone still worked, the RadSec certificates and SSID configuration were left alone throughout.
+
+### Step 1: Narrow down the scope
+
+1. In UniFi Network, open the affected phone under **Client Devices** and note the reported failure reason.
+2. Test the affected phone on every AP. Temporarily disabling an AP forces the phone onto another one. In this case the phone failed on all four APs, which ruled out a single faulty AP.
+3. Note the AP firmware version. It appears in the AP's SSH prompt, or run `info` on the AP. Running `info` on the UDM Pro reports the gateway's version, not the AP's.
+
+### Step 2: Confirm RadSec traffic reaches Helium
+
+SSH into the UDM Pro and capture traffic while the phone tries to connect:
+
+```bash
+tcpdump -ni any 'udp port 1812 or udp port 1813 or tcp port 2083'
+```
+
+In this case the capture showed the AP exchanging traffic in both directions with a Helium server on TCP port `2083`, with no dropped packets. That rules out a firewall or connectivity problem.
+
+RadSec is encrypted, so the capture cannot show which phone caused the traffic or whether the request was accepted.
+
+### Step 3: Read the authentication log on the AP
+
+SSH into the AP the phone is trying to join and follow its log during a connection attempt:
+
+```bash
+logread -f | grep -Ei 'hostapd|radius|eap|tls' | grep -v 'bond0'
+```
+
+The `grep -v 'bond0'` filter removes unrelated `bond0` messages that appeared even when no phone was connecting.
+
+Each attempt produced the same sequence within about a second (abridged):
+
+```text
+hostapd: rai2: STA xx:xx:xx:xx:xx:xx IEEE 802.11: associated
+hostapd: rai2: STA xx:xx:xx:xx:xx:xx IEEE 802.1X: authentication failed - EAP type: 13 (TLS)
+hostapd: rai2: STA xx:xx:xx:xx:xx:xx IEEE 802.11: disassociated
+```
+
+This shows that the phone finds the AP and associates successfully, and that the failure happens during EAP-TLS authentication, before the phone would receive an IP address.
+
+The wireless interface name appears in these log lines. Here it was `rai2`; use the name from your own log in the commands that follow.
+
+hostapd was already logging at debug level and still did not report why TLS failed. You can check the level with:
+
+```bash
+hostapd_cli -i rai2 log_level
+```
+
+### Step 4: Capture RadSec traffic on the AP
+
+Run a capture on the AP itself during a connection attempt:
+
+```bash
+tcpdump -ni any -vv 'udp port 1812 or udp port 1813 or tcp port 2083'
+```
+
+This confirmed that the AP connects directly to Helium's RadSec server on TCP port `2083` rather than through the UDM Pro's FreeRADIUS server. Two attempts produced an identical pattern of packet sizes and both finished in under 700 ms, which is consistent with a repeatable rejection rather than a timeout.
+
+Also confirm the AP's clock is correct, because a wrong clock can break certificate validation:
+
+```bash
+date -u
+```
+
+### Step 5: Check the RADIUS counters
+
+hostapd keeps counters for each RADIUS server. They are the only place on the AP where the encrypted result of an attempt becomes visible:
+
+```bash
+hostapd_cli -i rai2 mib | grep -Ei 'radius|reject|accept|timeout|challenge'
+```
+
+The output contains a section for each authentication server and each accounting server. Compare the entries for the server that is actually in use; idle servers show zeros.
+
+| Counter | What to look for |
+| --- | --- |
+| `radiusAuthClientAccessRequests` | Increases when authentication requests are sent. |
+| `radiusAuthClientAccessChallenges` | Increases during challenge exchanges. Challenges alone do not indicate success or failure. |
+| `radiusAuthClientAccessAccepts` | An increase means an authentication was accepted. |
+| `radiusAuthClientAccessRejects` | An increase means an authentication was explicitly rejected. |
+| `radiusAuthClientTimeouts` and `radiusAuthClientAccessRetransmissions` | Increases point to a communication or response problem. |
+| `radiusAuthClientMalformedAccessResponses`, `radiusAuthClientBadAuthenticators`, and `radiusAuthClientPacketsDropped` | Increases warrant a closer look at the RADIUS exchange. |
+
+To watch the counters change during an attempt, run this loop and press `Ctrl+C` to stop it:
+
+```bash
+while true; do
+  date
+  hostapd_cli -i rai2 mib | grep -E 'radiusAuthClientAccess(Accepts|Rejects|Requests|Challenges)' | head -n 4
+  sleep 2
+done
+```
+
+The `head -n 4` limits the output to the first authentication server, so adjust it if a different server is in use.
+
+:::note
+These counters are cumulative and shared by every client on that AP interface. They are not per-phone logs. Keep other devices from connecting during the test, and note that an AP restart resets them.
+:::
+
+### Result
+
+Each connection attempt from the affected phone added seven requests, six challenges, and one reject. Accepts stayed at zero, and timeouts, retransmissions, malformed responses, and dropped packets were all zero.
+
+| Counter | Before | Attempt 1 | Attempt 2 |
+| --- | --- | --- | --- |
+| Access Requests | 169 | 176 | 183 |
+| Access Challenges | 144 | 150 | 156 |
+| Access Rejects | 24 | 25 | 26 |
+| Access Accepts | 0 | 0 | 0 |
+
+This means Helium's RADIUS server received the request and **explicitly rejected** it. The exact counts are specific to this case and are not a required pattern.
+
+The counters do not explain why the phone was rejected. An expired or revoked client certificate, a damaged Passpoint profile, an account or provisioning issue, and a firmware compatibility issue are all possibilities. None of them has been confirmed.
+
+### Next steps
+
+1. Connect a working phone to the same AP and interface while watching the counters. If accepts increase for that phone and rejects increase for the affected phone, the problem is specific to the affected phone. Make sure the working phone actually reauthenticates, because an existing connection may not produce a new result.
+2. Reinstall the Passpoint profile on the affected phone only. Confirm you can reprovision it through the Helium Mobile app first, then remove the profile, restart the phone, reinstall it, and retest.
+3. If the phone is still rejected, contact Helium support and ask for the server-side reason for the rejection.
+
+:::warning
+Do not regenerate the UniFi RadSec certificates or downgrade AP firmware only because of an Access-Reject. While another phone still authenticates, the AP-to-Helium side is working.
+:::
+
+## Contacting Helium support
+
+Both problems needed information that only Helium can see: the registered NAS-ID in the first case, and the server-side rejection reason in the second. Including the following shortens the exchange:
+
+- The gateway model, the number of APs, and the AP firmware version.
+- The authentication method (Passpoint / EAP-TLS) and that RadSec on TCP port `2083` is in use.
+- The date, time, and time zone of a failed attempt.
+- The hostapd error line and the RADIUS counter values before and after the attempt.
+- Whether the phone fails on every AP, and whether another phone still connects.
+- The NAS-ID configured on the Helium SSID, with a request to confirm it matches the registered value.
+
+Output from `info`, hostapd logs, and packet captures contains your public IP address and device MAC addresses. Share them only through a trusted support channel and review them first.
+
+<BuyMeACoffeeButton />
