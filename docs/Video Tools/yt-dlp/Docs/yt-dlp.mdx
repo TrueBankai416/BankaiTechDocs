@@ -156,6 +156,16 @@ yt-dlp -x "URL"
 yt-dlp -x --audio-format flac "URL"
 ```
 
+:::tip Burning the audio to a CD?
+Download as **WAV** or **FLAC** for a standard audio CD, or as **MP3** with zero-padded track numbers for an MP3 disc:
+
+```bash
+yt-dlp -x --audio-format mp3 -o "%(playlist_index)02d. %(title)s.%(ext)s" "PLAYLIST_URL"
+```
+
+See the [ImgBurn Audio CD](../../ImgBurn/Docs/Audio%20CD.mdx) and [MP3 Data Disc](../../ImgBurn/Docs/MP3%20Data%20Disc.mdx) guides.
+:::
+
 ---
 
 ## Playlists and Channels

@@ -1,0 +1,192 @@
+---
+title: ImgBurn Troubleshooting
+description: Fixes for common ImgBurn errors including Power Calibration Area Error, I/O errors, failed verification, missing drives, DirectShow decoder failures, and discs that will not play.
+sidebar_position: 7
+tags: [Video Tools, ImgBurn, Windows, Troubleshooting, Disc Burning]
+keywords: [imgburn, power calibration area error, i/o error, verify failed, miscompare, invalid address for write, directshow, no drive, write error, semaphore timeout]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## Read the Log First
+
+Every ImgBurn operation is logged. Open **Help → ImgBurn Logs** or browse to:
+
+```
+%APPDATA%\ImgBurn\Log Files\
+```
+
+The log shows the drive, firmware, media ID (the real manufacturer behind the brand on the spindle), the write speed used, and the exact SCSI sense code for any failure. Most forum answers start with "post your log" for a reason.
+
+---
+
+## Write Errors
+
+### Power Calibration Area Error
+
+```
+I/O Error!
+Device: [0:0:0] ...
+ScsiStatus: 0x02
+Interpretation: Check Condition
+Sense Area: 70 00 03 ...
+Interpretation: Power Calibration Area Error
+```
+
+The drive tried to calibrate the laser for this disc and could not find a power level that worked. It is almost always the **media**, occasionally the drive.
+
+1. Try a different brand of disc. Verbatim or Taiyo Yuden / CMC Pro usually cures it.
+2. Lower the write speed to 4x (DVD) or 8x (CD).
+3. Clean the lens with a lens-cleaning disc or a blast of compressed air.
+4. Update the drive's firmware from the manufacturer's site. Firmware carries the write strategies for newer media.
+5. If every brand fails, the laser is worn. Burners are inexpensive to replace.
+
+### Write Error / Write Protected / Incompatible Format
+
+```
+Interpretation: Write Error
+```
+or
+```
+Interpretation: Incompatible Medium Installed
+```
+
+Usually a mismatch between the drive and the disc. Common cases:
+
+- A **DVD+R DL** or **BD-R XL** in a drive that cannot write that type. Check the spec sheet.
+- A **CD-RW or DVD-RW** that has data on it and needs erasing first. Use **Tools → Drive → Erase Disc → Full**.
+- A disc that was partially written by another program and left open.
+
+### Invalid Address For Write
+
+Nearly always a rewritable disc (DVD+RW, DVD-RW, BD-RE) with a leftover session. Erase it with **Tools → Drive → Erase Disc → Full**, then try again. A **Quick** erase sometimes leaves enough behind to trigger the same error.
+
+### The semaphore timeout period has expired
+
+```
+I/O Error! ... The semaphore timeout period has expired.
+```
+
+A USB communication problem, not a disc problem. Seen with external burners and some laptop slim drives.
+
+- Move the drive to a **USB port directly on the computer**, not a hub, and prefer a USB 2.0 port over 3.x if available.
+- Use the Y-cable or external power supply that came with the drive. Slim drives often draw more current during a burn than a single port supplies.
+- Lower the write speed.
+
+---
+
+## Verification Failures
+
+### Miscompare at LBA
+
+```
+Miscompare at LBA: 123456, Offset: 0
+Device: 0x00
+Image File: 0xFF
+```
+
+The disc was written, but what comes back does not match the source. The burn is bad even though no write error appeared.
+
+1. Lower the write speed and re-burn on a fresh disc.
+2. Switch media brands.
+3. Clean the lens.
+4. Check whether another drive can read the disc. If it can, the burner's reader side is weak but the disc may be fine. If no drive can, discard the disc.
+
+### Verify stalls or takes very long near the end
+
+The outer edge of a disc is where cheap media is weakest and where burns at MAX speed suffer most. A disc that limps through verification at the edge will struggle in players. Re-burn at a lower speed.
+
+### Verify fails only on an audio CD
+
+Audio CDs do not have error correction at the sector level like data discs. Small miscompares in the last few sectors of a track are normal on some drives, and ImgBurn's log will say the verification "completed with errors" rather than failing outright. If the disc plays cleanly, ignore it.
+
+---
+
+## Drive and Media Detection
+
+### Destination drop-down is empty
+
+- Run ImgBurn **as administrator** once.
+- Open **Tools → Settings → I/O** and switch the interface between **SPTI - Microsoft** and the other options. SPTI is correct on Windows 10 and 11.
+- Check **Device Manager** for the drive. If Windows cannot see it, ImgBurn cannot either.
+- For an external drive, try a different cable and port.
+
+### Disc is shown as "Empty Disc" with 0 bytes, or not detected at all
+
+- Eject and reinsert. Give the drive ten seconds to spin up and read the lead-in.
+- Try a different disc. One dud in a spindle is common.
+- If no blank disc of a type is ever recognised, the drive may not support that type. Many older DVD burners cannot see BD media, and some cannot see DVD+R DL.
+
+### Write speed list only shows MAX or a single value
+
+The drive's firmware reports the speeds it supports for the exact media ID in the tray. If only one speed appears, the firmware has no write strategy for that media. Update the firmware or change discs.
+
+---
+
+## Audio CD Problems
+
+### Unable to render the file / DirectShow filter failed
+
+ImgBurn cannot decode the audio format through Windows DirectShow.
+
+- Install [LAV Filters](https://github.com/Nevcairiel/LAVFilters/releases), which decodes MP3, FLAC, M4A, Opus, and OGG.
+- Or convert the files to 16-bit, 44.1 kHz WAV with FFmpeg and add those instead:
+
+```bash
+ffmpeg -i input.flac -ar 44100 -ac 2 -sample_fmt s16 output.wav
+```
+
+### The disc plays on a PC but not in the car
+
+- Confirm it is a real audio CD. In Explorer, an audio CD shows **Track01.cda**, **Track02.cda**, and so on. If you see `.mp3` files, it is a data disc. Re-burn following the [Audio CD](./Audio%20CD.mdx) guide.
+- Confirm the media is **CD-R**. Many car head units will not read CD-RW.
+- Re-burn at **8x**. Some head units cannot track a disc burned at 48x.
+
+### CD-Text not displayed
+
+Not every player reads CD-Text. The disc is fine. If it matters, try the disc in another player to confirm the text was written.
+
+---
+
+## Build Mode Problems
+
+### File name warnings before the burn
+
+ImgBurn flags names longer than the chosen ISO9660 level allows, names with characters outside the strict ISO9660 set, or folder trees deeper than eight levels. Choose **Yes** when it offers to adjust the restrictions. The disc stays readable on Windows, macOS, and Linux. If the disc is headed for a car stereo or DVD player, shorten the names instead so the strict profile can stay in place.
+
+### File over 4 GB warning
+
+ISO9660 and Joliet cannot hold a single file larger than 4 GiB. Accept the prompt to add **UDF**. See [Data Disc](./Data%20Disc.mdx).
+
+### Files missing from the disc
+
+- **Recurse Subdirectories** was unticked, so folder contents were skipped.
+- **Include Hidden Files** was unticked and the files had the hidden attribute.
+- Files were moved or renamed after being added. ImgBurn stores paths, not copies.
+
+### Files appear with 8.3 names like `TRACK_~1.MP3`
+
+The reader is using the ISO9660 table instead of Joliet or UDF. On a PC that means the Joliet or UDF file system was not included in the build. On a standalone player it is normal behaviour for a player that only reads ISO9660, and cannot be changed from the burning side.
+
+---
+
+## Windows 11 Notes
+
+- ImgBurn 2.5.8.0 runs on Windows 11 without compatibility mode. SmartScreen may warn about the installer because it is unsigned and old. Choose **More info → Run anyway** if you downloaded it from the official site.
+- If Windows auto-plays or opens Explorer when a blank disc is inserted, close that window before ImgBurn starts writing. Explorer can hold a lock on the drive.
+- Windows' built-in disc burning (right-click → **Burn to disc**) uses a live file system that many standalone players cannot read. Finish any Windows-started disc or erase it before using it with ImgBurn.
+
+---
+
+## Still Stuck
+
+Post the full log from **Help → ImgBurn Logs** on the [ImgBurn support forum](https://forum.imgburn.com/). Include the drive model, the media ID from the log, and what you were trying to make. The answer is usually in the first twenty lines of the log.
+
+---
+
+<BuyMeACoffeeButton />

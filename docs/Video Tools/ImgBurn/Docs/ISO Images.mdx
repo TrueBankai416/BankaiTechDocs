@@ -1,0 +1,135 @@
+---
+title: ISO Images with ImgBurn
+description: Write an ISO or other disc image to a blank disc, create an ISO from a disc or from files, make a bootable ISO, and copy a disc with ImgBurn.
+sidebar_position: 6
+tags: [Video Tools, ImgBurn, Windows, ISO, Disc Image, Disc Burning]
+keywords: [imgburn, iso, write image, bootable iso, create iso, read disc, copy disc, bin cue, mds, bootable disc]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## Supported Image Formats
+
+ImgBurn writes and reads more than plain `.iso`:
+
+| Extension | What it is |
+|-----------|------------|
+| `.iso` | Standard sector-by-sector data image. The common case. |
+| `.bin` + `.cue` | Raw image with a cue sheet. Used for audio CDs, mixed-mode discs, and PlayStation-era games. |
+| `.img` | Raw image, same idea as `.bin`. |
+| `.mds` + `.mdf` | Media Descriptor images, which include layer break and session info. |
+| `.nrg` | Nero images. |
+| `.cdi` | DiscJuggler images. |
+| `.ccd` + `.img` + `.sub` | CloneCD images. |
+| `.pdi`, `.gi`, `.dvd`, `.udi` | Various other burner formats. |
+
+Always open the **descriptor** file (`.cue`, `.mds`, `.ccd`), not the raw data file beside it. The descriptor tells ImgBurn how the sectors are laid out.
+
+---
+
+## Write an Image to Disc
+
+This is the most common ImgBurn job: you downloaded a Windows, Linux, or game ISO and need a physical disc.
+
+1. Open ImgBurn and choose **Write image file to disc** (or **Mode → Write**).
+2. Click the **Browse for a file** icon under **Source** and select the image, or drag it onto the window.
+3. Check the information panel on the right. It shows the image size and whether it fits the blank disc in the drive.
+4. Insert a blank disc of the correct type. A 4 GiB ISO needs a DVD, a 30 GiB one needs a BD-R DL.
+5. Set **Write Speed**. **MAX** is fine for an OS installer you will boot once. Use **4x to 8x** for anything you want to keep.
+6. Keep **Verify** ticked.
+7. Click the **Write** button and wait for **Operation Successfully Completed!**
+
+:::warning Bootable images need no special settings
+A bootable ISO (Windows installer, Ubuntu live disc, rescue CD) is bootable because the boot record is already inside the image. Write mode copies it sector for sector, so the disc boots. **Do not** add the `.iso` as a file in Build mode. That gives you a data disc with one large file on it, and it will not boot.
+:::
+
+### Multiple copies
+
+Set **Copies** on the main Write window to the number you need. ImgBurn ejects after each disc and waits for the next blank.
+
+---
+
+## Create an ISO from a Disc
+
+Use this to archive a disc, or as the first half of copying one.
+
+1. Choose **Create image file from disc** (or **Mode → Read**).
+2. Insert the disc. ImgBurn reads its layout and picks the right output format: `.iso` for plain data discs, `.bin`/`.cue` for audio and mixed-mode discs, `.mds`/`.iso` for dual-layer discs so the layer break is preserved.
+3. Click the **Browse for a file** icon under **Destination** and choose where to save.
+4. Click the **Read** button.
+
+:::note Copy protection
+ImgBurn makes a faithful sector copy. It does not remove or bypass copy protection, so a commercial DVD or Blu-ray with CSS or AACS will either fail to read or produce an image that does not play. Reading unprotected discs, home-made discs, and software you own is what this is for.
+:::
+
+---
+
+## Copy a Disc
+
+ImgBurn does not copy disc to disc on the fly, even with two drives. Copy in two steps:
+
+1. **Read** the original to an image (above).
+2. Swap in a blank disc and **Write** the image (above).
+
+For dual-layer DVD-Video originals, read to `.mds` so the layer break carries across. ImgBurn selects `.mds` automatically when it detects a DL disc.
+
+---
+
+## Create an ISO from Files and Folders
+
+Build an image on disk instead of burning. Useful for mounting in Windows (right-click → **Mount**), for archiving, or for burning the same compilation several times later.
+
+1. Choose **Create image file from files/folders** (or **Mode → Build** and **Output → Image File**).
+2. Add files and folders to **Source**.
+3. Set the **Options**, **Labels**, and **Advanced** tabs exactly as you would for the disc type. The [Data Disc](./Data%20Disc.mdx), [MP3 Data Disc](./MP3%20Data%20Disc.mdx), and [Video DVD](./Video%20DVD.mdx) guides give the right values.
+4. Under **Destination**, choose where to save the `.iso`.
+5. Click the **Build** button.
+
+The resulting image is byte-identical to what a disc burn would contain. Burning it later with Write mode produces the same disc as building directly to the drive.
+
+---
+
+## Create a Bootable ISO or Disc
+
+Build mode can embed a boot record so the result boots like an installer disc. Two common cases:
+
+### Reuse the boot image from an existing disc or ISO
+
+1. In Build mode, open the **Advanced → Bootable Disc** tab.
+2. Tick **Make Image Bootable**.
+3. Use **Extract Boot Image** on the right side. Point it at the source drive or image, and ImgBurn saves a `BootImage.ima` file.
+4. Set **Boot Image** to that file. ImgBurn fills in **Emulation Type**, **Platform ID**, and **Sectors To Load** from what it extracted.
+
+### Windows installer from an extracted folder
+
+If you modified an extracted Windows ISO (added drivers, slipstreamed updates) and need to rebuild it:
+
+1. Add the extracted folder contents to **Source**.
+2. **Options**: File System **ISO9660 + Joliet + UDF**, UDF revision **1.02**. Tick **Allow Files Without Extensions** and set ISO9660 restrictions to **Level X** so long Windows file names survive.
+3. **Advanced → Bootable Disc**: tick **Make Image Bootable**. Set **Boot Image** to `boot\etfsboot.com` from the extracted folder. Set **Emulation Type** to **None (Custom)**, **Platform ID** to **80x86**, and **Sectors To Load** to **8**.
+4. Build to an image file or directly to a disc.
+
+For UEFI-only boot you also need the `efi\microsoft\boot\efisys.bin` image. ImgBurn 2.5.8.0 supports a single boot entry, so a disc that boots on both BIOS and UEFI is easier to make with Microsoft's `oscdimg` tool. For a USB stick, use Rufus instead. ImgBurn is for optical media.
+
+---
+
+## Common Problems
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| Disc does not boot | Image was added as a file in Build mode | Use **Write** mode with the `.iso`. |
+| "Image is too big for the disc" | Wrong media type, or a DVD-9 image on a DVD-5 blank | Check the size in the information panel and use larger media. |
+| Audio disc image plays as static | Opened the `.bin` instead of the `.cue` | Open the `.cue` file. |
+| Read fails partway through a commercial disc | Copy protection | Not something ImgBurn works around. |
+| Dual-layer image plays but freezes at the layer change | Burned from a plain `.iso` without layer break info | Read the original to `.mds`, or let ImgBurn pick a break at a cell boundary when prompted. |
+
+More in [Troubleshooting](./Troubleshooting.mdx).
+
+---
+
+<BuyMeACoffeeButton />

@@ -1,0 +1,123 @@
+---
+title: Getting Started with ImgBurn
+description: Install ImgBurn on Windows, understand its five modes, choose the right blank media, and set the options that make every burn more reliable.
+sidebar_position: 1
+tags: [Video Tools, ImgBurn, Windows, CD, DVD, Blu-ray, Disc Burning]
+keywords: [imgburn, install, windows 11, build mode, write mode, read mode, verify, cd-r, dvd-r, bd-r, write speed]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## Installation
+
+Download ImgBurn from the official site at [imgburn.com](https://www.imgburn.com/index.php?act=download). Version 2.5.8.0 is the current and final release.
+
+:::warning Watch for bundled offers
+Some of the download mirrors ship an installer that bundles third-party software. Read every page of the setup wizard and **decline any offer** that is not ImgBurn itself. If a mirror's installer is flagged by Windows Defender, pick a different mirror from the download page.
+:::
+
+ImgBurn runs on Windows 10 and 11 without compatibility settings. If the **Destination** drop-down is empty after install, close ImgBurn and run it as administrator once so it can register its I/O interface.
+
+### Optional: LAV Filters for audio decoding
+
+ImgBurn decodes audio through Windows DirectShow. WAV files work out of the box, but MP3, FLAC, M4A, and OGG sources need a DirectShow decoder when you build an [Audio CD](./Audio%20CD.mdx). Installing [LAV Filters](https://github.com/Nevcairiel/LAVFilters/releases) covers all of them.
+
+---
+
+## The Five Modes
+
+ImgBurn opens to the **Ez-Mode Picker**, which maps everyday tasks onto its five modes. You can switch at any time from the **Mode** menu.
+
+| Ez-Mode button | Mode | What it does | Used for |
+|----------------|------|--------------|----------|
+| Write image file to disc | **Write** | Burns an existing image (`.iso`, `.cue`, `.bin`, `.img`, `.mds`, `.nrg`) to a blank disc | [ISO Images](./ISO%20Images.mdx), [Audio CDs](./Audio%20CD.mdx) |
+| Write files/folders to disc | **Build** (output: Device) | Assembles files into a file system and burns it in one step | [MP3 discs](./MP3%20Data%20Disc.mdx), [Data discs](./Data%20Disc.mdx), [Video DVDs](./Video%20DVD.mdx) |
+| Create image file from disc | **Read** | Copies a disc to an image on your hard drive | [ISO Images](./ISO%20Images.mdx) |
+| Create image file from files/folders | **Build** (output: Image File) | Same as Build, but saves an `.iso` instead of burning | [ISO Images](./ISO%20Images.mdx) |
+| Verify disc | **Verify** | Compares a burned disc against an image | After a burn you skipped verification on |
+
+There is also **Discovery** mode, which writes a test pattern to measure drive and media quality. You will rarely need it.
+
+:::tip Build vs. Write
+**Build** takes loose files. **Write** takes a finished image. If you drag an `.iso` into Build mode you will get a data disc with one big `.iso` file on it, which is almost never what you want. Images always go through Write mode.
+:::
+
+---
+
+## Choosing Blank Media
+
+| Disc | Capacity | Notes |
+|------|----------|-------|
+| CD-R | 700 MB / 80 min | Best choice for audio CDs and MP3 discs. Plays in everything. |
+| CD-RW | 700 MB / 80 min | Rewritable. Many older CD players and car stereos **cannot read it**. |
+| DVD-R / DVD+R | 4.7 GB (4.38 GiB usable) | Either works for data. Use **DVD-R** for older standalone DVD players. |
+| DVD-R DL / DVD+R DL | 8.5 GB | Dual layer. DVD+R DL is the more reliable of the two. |
+| DVD-RW / DVD+RW | 4.7 GB | Rewritable. Good for testing before burning a write-once disc. |
+| BD-R | 25 GB | Single layer Blu-ray. |
+| BD-R DL | 50 GB | Dual layer Blu-ray. |
+| BD-R XL | 100 GB / 128 GB | Triple and quad layer. Requires an XL-capable drive. |
+| BD-RE | 25 GB / 50 GB | Rewritable Blu-ray. |
+
+Brand matters more than most people expect. **Verbatim** (especially the AZO and M-DISC lines) and discs made by **Taiyo Yuden / CMC Pro** burn and verify far more consistently than bargain spindles.
+
+Most Blu-ray writers, including slim laptop-style drives such as the LG BU40N, also burn CDs and DVDs. Check the drive's spec sheet if a media type is greyed out.
+
+---
+
+## Settings That Matter on Every Burn
+
+These options appear on the main window in Build and Write modes. Set them before every burn.
+
+### Verify
+
+Keep **Verify** ticked. After writing, ImgBurn re-reads the whole disc and compares it against the source. A disc that fails verification will fail in a player too, so this is the only way to know a burn is good before you hand it to someone.
+
+### Write speed
+
+Found on the **Device** tab in Build mode, or the main window in Write mode. The default **MAX** is fine for data discs you will read on a computer. For anything that goes into a standalone player, slow down:
+
+| Disc type | Recommended speed | Why |
+|-----------|-------------------|-----|
+| Audio CD | 8x to 16x | Older players and car stereos read slow burns more reliably |
+| MP3 data CD | 8x to 16x | Same reason |
+| Video DVD | 4x to 8x | Standalone DVD players are sensitive to burn quality |
+| Data DVD / Blu-ray | 4x to 8x | Lower error rates, better long-term readability |
+
+### Test Mode
+
+Leave **Test Mode** unticked. It simulates a burn with the laser off. It only works on DVD-R and CD-R media and does not catch the problems that verification does.
+
+### Volume label
+
+On the **Labels** tab in Build mode. The ISO9660 label accepts only `A–Z`, `0–9`, and `_`, up to 32 characters. The Joliet label accepts any character but stops at 16. Tick **Synchronised Editing** so one entry fills all enabled file systems, or ImgBurn will prompt you about the blank ones before burning.
+
+---
+
+## Where the Logs Are
+
+ImgBurn writes a detailed log of every operation. Open it from **Help → ImgBurn Logs**, or find the files under:
+
+```
+%APPDATA%\ImgBurn\Log Files\
+```
+
+When something fails, the log tells you exactly which sector and which SCSI error was involved. See [Troubleshooting](./Troubleshooting.mdx) for the common ones.
+
+---
+
+## Next Steps
+
+- [Audio CD](./Audio%20CD.mdx) — music for any CD player
+- [MP3 Data Disc](./MP3%20Data%20Disc.mdx) — compressed music for MP3-capable players
+- [Data Disc](./Data%20Disc.mdx) — file backups on DVD and Blu-ray
+- [Video DVD](./Video%20DVD.mdx) — playable DVDs from a `VIDEO_TS` folder
+- [ISO Images](./ISO%20Images.mdx) — write, create, and copy disc images
+
+---
+
+<BuyMeACoffeeButton />

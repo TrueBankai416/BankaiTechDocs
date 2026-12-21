@@ -1,0 +1,125 @@
+---
+title: Burn a Video DVD with ImgBurn
+description: Burn a VIDEO_TS folder to a DVD-R that plays in standalone DVD players, with the correct UDF settings, write speed, and layer break handling for dual-layer discs.
+sidebar_position: 5
+tags: [Video Tools, ImgBurn, Windows, DVD, Video DVD, Disc Burning]
+keywords: [imgburn, video dvd, video_ts, dvd player, udf 1.02, layer break, dvd-r, dvd authoring, bdmv]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## What ImgBurn Does and Does Not Do
+
+ImgBurn **burns** video DVDs. It does not **author** them. A DVD player expects a `VIDEO_TS` folder containing `.IFO`, `.BUP`, and `.VOB` files in the DVD-Video structure. You need that folder already, from one of:
+
+- A DVD authoring tool such as **DVDStyler** (free) or **DVD Flick** that converts an MP4 or MKV into DVD-Video
+- A ripped or backed-up DVD
+- A DVD-Video `.iso` you downloaded (burn that with [ISO Images](./ISO%20Images.mdx) instead)
+
+If all you have is an MP4 and the player's manual says it supports **DivX**, **Xvid**, or **MP4 playback from data discs**, a plain [Data Disc](./Data%20Disc.mdx) with the video file on it may be enough. Otherwise, author it first.
+
+---
+
+## Pick the Media
+
+| Content size | Media | Notes |
+|--------------|-------|-------|
+| Up to 4.38 GiB (a DVD-5) | **DVD-R** | The most compatible format for standalone players, especially pre-2008 units. DVD+R also works on most. |
+| Up to 7.96 GiB (a DVD-9) | **DVD+R DL** | Set the booktype to DVD-ROM for best compatibility (see below). |
+
+Avoid rewritable discs for anything you intend to play in a set-top box. Many players refuse DVD-RW and DVD+RW.
+
+---
+
+## Step by Step
+
+### 1. Open Build mode
+
+Choose **Write files/folders to disc** or **Mode → Build** with **Output → Device**.
+
+### 2. Add the VIDEO_TS folder
+
+Drag the **`VIDEO_TS`** folder itself into the Source box, not its contents. The disc must have `VIDEO_TS` at the root. If the project also has an `AUDIO_TS` folder, add it too. If it does not, that is fine. The folder is a leftover from DVD-Audio and modern players do not require it.
+
+ImgBurn recognises a DVD-Video layout as soon as you add the folder and shows a prompt offering to **adjust the settings for a DVD-Video disc**. Answer **Yes**. That sets the file system, UDF revision, and a few restrictions in one go.
+
+### 3. Confirm the Options tab
+
+Whether or not you accepted the prompt, check these:
+
+| Setting | Required value |
+|---------|----------------|
+| **Data Type** | MODE1/2048 |
+| **File System** | **ISO9660 + UDF** |
+| **UDF Revision** | **1.02** |
+| **Recurse Subdirectories** | Ticked |
+| **Preserve Full Pathnames** | Unticked |
+
+UDF 1.02 is part of the DVD-Video specification. Players are not required to read anything newer, and many cannot. Joliet is unnecessary and some players misbehave when it is present.
+
+### 4. Labels tab
+
+Type a label in capitals, digits, and underscores, for example `HOME_MOVIES_2026`. Some players show it on screen. Tick **Synchronised Editing** so the UDF label matches.
+
+### 5. Device tab
+
+- **Write Speed**: **4x** for single layer, **2.4x** or **4x** for dual layer. Standalone players, especially older ones, are far pickier about burn quality than a PC drive. This is the setting that makes the difference between a disc that plays and one that freezes at chapter 7.
+- **Verify**: ticked.
+
+### 6. Burn
+
+Insert the blank DVD-R and click **Build**. If you are burning dual-layer media, ImgBurn will ask about the layer break before it starts. See the next section.
+
+---
+
+## Dual-Layer Discs and the Layer Break
+
+A DVD-9 pauses briefly when the player switches layers. Where that pause lands matters for a video disc. ImgBurn reads the `.IFO` files, lists every cell boundary that qualifies as a legal break point, and rates each one.
+
+- Prefer a position rated **Excellent** or **Good**.
+- Prefer one where the **Cell** column shows a chapter boundary or a scene cut, so the pause is less noticeable.
+- Leave **Seamless** unticked unless the authoring tool specifically produced a seamless layer change.
+
+If the authoring tool already set a layer break (some do), ImgBurn pre-selects it. Keep that selection.
+
+### Booktype for DVD+R DL
+
+Many older players only recognise dual-layer discs that identify themselves as **DVD-ROM**. Before burning, go to **Tools → Drive → Change Book Type**, choose your drive's manufacturer tab, and set **DVD+R DL** to **DVD-ROM**. Most LG, Lite-On, and Pioneer burners support this. Verbatim DVD+R DL burned with the DVD-ROM booktype at 4x is the standard recipe for a dual-layer disc that plays in everything.
+
+---
+
+## Blu-ray Video (BDMV)
+
+The same approach works for a Blu-ray video disc. You need a `BDMV` folder (and usually a `CERTIFICATE` folder) from an authoring tool such as **tsMuxeR** or **multiAVCHD**.
+
+| Setting | Value |
+|---------|-------|
+| **File System** | **UDF** only |
+| **UDF Revision** | **2.50** |
+| **Media** | BD-R, not BD-RE, for maximum player compatibility |
+| **Write Speed** | 4x |
+
+Add the `BDMV` and `CERTIFICATE` folders to the root of the compilation. ImgBurn detects the layout and offers to adjust settings, just as it does for DVD-Video.
+
+---
+
+## Common Problems
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| Player shows "No Disc" or "Bad Disc" | Wrong file system (Joliet or UDF 2.x), DVD+RW media, or burned too fast | Rebuild as ISO9660 + UDF 1.02 on DVD-R at 4x. |
+| Plays on PC, not in the player | Same as above, or the `VIDEO_TS` folder is nested one level too deep | Make sure `VIDEO_TS` sits at the disc root. |
+| Freezes or pixelates partway through | High write speed or cheap media | Re-burn at 4x on Verbatim. |
+| Freezes near the middle of a DL disc | Poor layer break position | Re-burn and pick a break rated Excellent at a chapter boundary. |
+| Audio out of sync, menus broken | Authoring problem, not a burn problem | Test the `VIDEO_TS` folder in VLC before burning. If it is broken there, fix it in the authoring tool. |
+
+More in [Troubleshooting](./Troubleshooting.mdx).
+
+---
+
+<BuyMeACoffeeButton />

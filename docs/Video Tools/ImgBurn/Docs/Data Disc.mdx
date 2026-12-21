@@ -1,0 +1,137 @@
+---
+title: Burn a Data Disc with ImgBurn
+description: Back up files and folders to CD, DVD, or Blu-ray with ImgBurn, including the right file system for large files, UDF revisions, and dual-layer discs.
+sidebar_position: 4
+tags: [Video Tools, ImgBurn, Windows, DVD, Blu-ray, Backup, Disc Burning]
+keywords: [imgburn, data disc, backup, dvd-r, bd-r, udf, iso9660, joliet, 4gb file limit, dual layer, layer break]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## When to Burn a Data Disc
+
+A data disc is a read-only file system on optical media. It is a good fit for:
+
+- Archiving photos, documents, or project files you want off-line and tamper-proof
+- Handing files to someone who cannot use a USB stick or a network share
+- Long-term cold storage, especially on M-DISC media rated for decades
+
+If the disc needs to play in a car stereo or a DVD player rather than a computer, use the [MP3 Data Disc](./MP3%20Data%20Disc.mdx) or [Video DVD](./Video%20DVD.mdx) guide instead. Those have stricter requirements.
+
+---
+
+## Pick the Media
+
+| Need | Media | Usable capacity |
+|------|-------|-----------------|
+| Under 700 MB | CD-R | 700 MB |
+| Under 4.4 GiB | DVD-R or DVD+R | 4.38 GiB (sold as 4.7 GB) |
+| Under 8 GiB | DVD+R DL | 7.96 GiB (sold as 8.5 GB) |
+| Under 23 GiB | BD-R | 23.3 GiB (sold as 25 GB) |
+| Under 46 GiB | BD-R DL | 46.6 GiB (sold as 50 GB) |
+| Under 93 GiB | BD-R XL | 93.1 GiB (sold as 100 GB) |
+
+Disc capacities are advertised in decimal gigabytes. Windows reports binary gibibytes. A "4.7 GB" DVD shows as about 4.38 GB in Explorer, and ImgBurn's information panel uses the same binary figure, so compare like with like.
+
+---
+
+## Step by Step
+
+### 1. Open Build mode
+
+Choose **Write files/folders to disc** from the Ez-Mode Picker, or **Mode → Build** and **Output → Device**.
+
+### 2. Add files and folders
+
+Drag items into the **Source** box. Folders are kept as folders. Click the **calculator** icon to total the size and compare it with the blank disc shown in the information panel.
+
+### 3. Options tab
+
+| Setting | Recommended | Notes |
+|---------|-------------|-------|
+| **File System** | **ISO9660 + Joliet + UDF** for CD and DVD. **UDF** alone for Blu-ray. | See *Choosing a file system* below. |
+| **UDF Revision** | **1.02** for DVD. **2.50** for Blu-ray. | Newer revisions are not better for data. Older operating systems cannot read anything above 2.01. |
+| **Recurse Subdirectories** | Ticked | |
+| **Include Hidden Files** | Your call | Tick it for a faithful backup. Untick to skip `Thumbs.db` and `desktop.ini`. |
+| **Include System Files** | Usually unticked | |
+| **Include Archive Files Only** | Unticked | Only useful for incremental backup schemes based on the archive bit. |
+| **Preserve Full Pathnames** | Unticked | Otherwise every item lands under its full `\Users\...` path. |
+
+### 4. Labels tab
+
+Tick **Synchronised Editing**, then type a name. Dates work well for backups, for example `PHOTOS_2026_12`. The ISO9660 field accepts only `A–Z`, `0–9`, and `_`.
+
+### 5. Advanced → Restrictions
+
+ImgBurn's defaults are deliberately strict so the disc reads everywhere. If it warns about long names, deep folders, or characters it dislikes, let it **auto-adjust** when prompted. The relaxed settings are still readable by Windows, macOS, and Linux.
+
+Under **Restrictions → UDF**, the default character set and name length are fine for Windows backups.
+
+### 6. Device tab
+
+- **Write Speed**: **4x** to **8x** for DVDs and Blu-rays you intend to keep. Lower speeds produce measurably fewer read errors years later.
+- **Verify**: ticked. Non-negotiable for a backup.
+
+### 7. Burn
+
+Insert the blank disc and click **Build**. Wait for verification to pass before removing it.
+
+:::tip Test the disc somewhere else
+Before you delete the originals, read the disc in a different drive or a different computer. A burner can sometimes read its own marginal discs when nothing else can.
+:::
+
+---
+
+## Choosing a File System
+
+| File system | Max file size | Long names | Read by | Use when |
+|-------------|---------------|------------|---------|----------|
+| **ISO9660** | 4 GiB (Level 3 allows larger via multi-extent) | 8.3 by default, up to 219 chars at Level X | Everything | Always include on CD and DVD for maximum compatibility |
+| **Joliet** | 4 GiB | 64 Unicode chars | Windows, macOS, Linux | Include with ISO9660 so Windows shows proper names |
+| **UDF** | Effectively unlimited | 255 Unicode chars | Windows 98+, macOS, Linux, Blu-ray players | Required for files over 4 GiB and for all Blu-ray discs |
+
+### Files larger than 4 GiB
+
+ISO9660 and Joliet cannot describe a single file bigger than 4 GiB. When you add one, ImgBurn pops up a warning and offers to switch the file system to include UDF. Accept it. Windows prefers the UDF table when it is present, so the big file will open normally. On DVD, UDF 1.02 is enough. On Blu-ray, use UDF 2.50.
+
+### Blu-ray
+
+The Blu-ray specification is built on UDF 2.50. Pick **UDF** only, revision **2.50**. Adding ISO9660 on a 25 GB disc gains nothing and ImgBurn will warn you about it.
+
+---
+
+## Dual-Layer Discs and the Layer Break
+
+Dual-layer DVDs (DVD+R DL, DVD-R DL) and Blu-rays (BD-R DL) have two recording layers. The point where writing switches from one layer to the other is the **layer break**.
+
+For a data disc the break position does not matter for playback, so when ImgBurn asks where to put it, accept the suggestion it marks as optimal. On a [Video DVD](./Video%20DVD.mdx) the choice does matter, which that guide covers.
+
+Dual-layer media is more sensitive to burn speed and brand than single-layer. Use **Verbatim DVD+R DL** at **4x** and expect verification to take a while.
+
+---
+
+## Multi-Session Discs
+
+ImgBurn does **not** append to a disc that already has data on it. Every build writes one closed session. If you need to add files over time, use a rewritable disc and rebuild it, or keep the source folder on your hard drive and burn a fresh disc when it grows.
+
+---
+
+## Common Problems
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| Warning about a file over 4 GB | ISO9660 and Joliet limit | Accept the prompt to add UDF. |
+| Disc is empty on another computer | Verification was skipped and the burn failed late, or the reader cannot handle the UDF revision | Re-burn with Verify ticked. Keep UDF at 1.02 for DVDs that older machines must read. |
+| ImgBurn says the compilation is too big | Decimal vs. binary capacity confusion, or hidden files included | Compare against the capacity shown in the information panel. Untick hidden and system files. |
+| Verification fails on a DL disc | Speed too high or marginal media | Burn at 4x on Verbatim DL. |
+
+More in [Troubleshooting](./Troubleshooting.mdx).
+
+---
+
+<BuyMeACoffeeButton />

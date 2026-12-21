@@ -1,0 +1,158 @@
+---
+title: Burn an Audio CD with ImgBurn
+description: Create a standard audio CD that plays in any CD player or car stereo using ImgBurn, from WAV, FLAC, or MP3 source files, with CD-Text and gapless options.
+sidebar_position: 2
+tags: [Video Tools, ImgBurn, Windows, CD, Audio CD, Disc Burning]
+keywords: [imgburn, audio cd, red book, cue file, cd-text, wav, flac, mp3, car stereo, gapless, 80 minute]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## What an Audio CD Is
+
+A standard audio CD (the Red Book format) holds up to 80 minutes of uncompressed 16-bit, 44.1 kHz stereo audio. There is no file system and no files. The player sees numbered tracks and nothing else. That is why an audio CD plays in every CD player ever made, from a 1985 Discman to a brand-new car head unit.
+
+If you want to fit more music on a disc and your player supports MP3, see [MP3 Data Disc](./MP3%20Data%20Disc.mdx) instead.
+
+---
+
+## Choose Source Files
+
+ImgBurn converts whatever you give it to CD audio during the burn. Lossless sources give the best result because nothing is thrown away twice.
+
+| Source format | Quality | Works in ImgBurn | Recommendation |
+|---------------|---------|------------------|----------------|
+| **WAV** (16-bit, 44.1 kHz) | Lossless | Natively, no extra software | Best for burning |
+| **FLAC** | Lossless | Needs a DirectShow decoder such as LAV Filters | Best for your library, convert or decode for burning |
+| **M4A / AAC** | Lossy | Needs a DirectShow decoder | Acceptable if it is all you have |
+| **MP3** | Lossy | Needs a DirectShow decoder | Acceptable if it is all you have |
+| **Opus / OGG** | Lossy | Needs a DirectShow decoder | Acceptable if it is all you have |
+
+:::tip[Downloading from yt-dlp or a music service]
+If a download dialog offers WAV, pick it for a burn. If it offers FLAC and you also want to keep the files, pick FLAC and either install [LAV Filters](https://github.com/Nevcairiel/LAVFilters/releases) or convert to WAV first. Do not pick MP3 or Opus for an audio CD when a lossless option exists. The burner decodes lossy audio back to PCM, so you keep the compression artifacts and gain nothing.
+:::
+
+### Convert FLAC to WAV with FFmpeg
+
+If you would rather not install DirectShow filters, convert once on the command line:
+
+```bash
+# Single file
+ffmpeg -i "01. Track.flac" -ar 44100 -ac 2 -sample_fmt s16 "01. Track.wav"
+
+# Whole folder (bash / Git Bash)
+for f in *.flac; do
+  ffmpeg -i "$f" -ar 44100 -ac 2 -sample_fmt s16 "${f%.flac}.wav"
+done
+```
+
+PowerShell equivalent:
+
+```powershell
+Get-ChildItem *.flac | ForEach-Object {
+  ffmpeg -i $_.FullName -ar 44100 -ac 2 -sample_fmt s16 ($_.BaseName + ".wav")
+}
+```
+
+---
+
+## Check the Running Time
+
+An 80-minute CD-R holds 80 minutes. A 74-minute disc holds 74. ImgBurn warns you if the tracks will not fit, but it is quicker to check first. Right-click the files in Explorer, choose **Properties**, and add up the **Length** column, or let FFmpeg do it:
+
+```bash
+for f in *.wav; do ffprobe -v error -show_entries format=duration -of csv=p=0 "$f"; done | paste -sd+ | bc
+```
+
+Divide the result by 60 for minutes. Most studio albums fit. Double albums and long live sets do not.
+
+---
+
+## Step by Step
+
+### 1. Name the files in play order
+
+ImgBurn lists tracks in the order you add them, but it is far easier to keep things straight if the file names sort correctly. Use zero-padded numbers:
+
+```
+01. Track One.wav
+02. Track Two.wav
+...
+10. Track Ten.wav
+```
+
+Without the leading zero, `10.` sorts before `2.` and you will end up adding tracks out of order.
+
+### 2. Open Write mode and create the CUE file
+
+1. Open ImgBurn and choose **Write image file to disc** (or **Mode → Write**).
+2. Go to **Tools → Create CUE File...**
+3. Click the **Browse for a file** icon (or drag and drop) and add the audio files. Check that the list order matches the album order. Use the up and down arrows to fix any track that is out of place.
+4. Set the options at the bottom of the window:
+
+| Option | Setting | Notes |
+|--------|---------|-------|
+| **Pregap** | `2` seconds (default) | The silent gap between tracks. Set to `0` for live albums and DJ mixes that should run together. |
+| **Add to end of track** | Ticked | Keeps the gap behaviour players expect. |
+| **Write CD-Text** | Ticked | Embeds album, artist, and track titles. Players that support CD-Text display them. Players that do not simply ignore it. |
+
+5. Fill in **Performer** and **Title** at the top if you ticked CD-Text. Per-track titles are taken from the file names (or ID3 tags if present). Double-click a track to edit its title.
+6. Click **OK**, save the `.cue` file next to the audio files, and answer **Yes** when ImgBurn offers to load it into Write mode.
+
+:::note Decoder errors
+If a file is added with a red icon, or you see `Unable to render the file` or `Failed to initialise the DirectShow filter`, ImgBurn cannot decode that format. Either install LAV Filters or convert the file to WAV (see above) and add it again.
+:::
+
+### 3. Insert a blank CD-R
+
+Use **CD-R**, not CD-RW. Many car stereos and older home players refuse rewritable discs. The **Destination** drop-down should show your burner and the information panel on the right should report the blank disc's capacity.
+
+### 4. Set speed and verify
+
+- **Write Speed**: pick **8x** or **16x**. Slow burns produce cleaner pits that old and cheap players read without skipping.
+- **Verify**: ticked.
+- **Test Mode**: unticked.
+
+### 5. Burn
+
+Click the big **Write** button (the image-to-disc icon at the bottom left). ImgBurn writes the tracks, ejects the tray, pulls it back in, and verifies. Wait for **Operation Successfully Completed!** before removing the disc.
+
+---
+
+## Settings Explained
+
+### Pregap and gapless albums
+
+Red Book defines a 2-second silence before each track. Studio albums expect it. Live recordings, concept albums, and mixes are mastered to flow continuously, and a 2-second pause breaks them. Set the pregap to `0` for those. The first track always keeps its mandatory 2-second lead-in regardless of this setting.
+
+### CD-Text
+
+CD-Text stores album and track names in the disc's lead-in. Most car head units and many home players from the mid-2000s onward display it. It costs nothing to include, so leave it on.
+
+### Why ImgBurn needs DirectShow
+
+ImgBurn does not ship its own audio decoders. It hands non-WAV files to Windows DirectShow and asks for raw PCM back. Windows includes MP3 and some AAC decoders, but FLAC, Opus, and OGG are not covered. LAV Filters fills every gap in one install. If you prefer to keep ImgBurn's footprint minimal, convert to WAV and skip the filters entirely.
+
+---
+
+## Common Problems
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| Disc plays on the PC but not in the car | Burned as a data disc, burned on CD-RW, or burned too fast | Confirm you used Write mode with a `.cue`. Re-burn on CD-R at 8x to 16x. |
+| Tracks are in the wrong order | Files added out of order in the CUE dialog | Rename with zero-padded numbers and rebuild the CUE. |
+| Gaps between songs that should flow together | Default 2-second pregap | Rebuild the CUE with pregap set to `0`. |
+| Red icon or render error when adding a file | No DirectShow decoder for that format | Install LAV Filters or convert to WAV. |
+| "Not enough space" warning | Album is longer than the disc | Use an 80-minute CD-R, or drop a track. |
+| Player shows "No Disc" | Burn failed or was interrupted before the lead-out was written | Re-burn. Never remove a disc before ImgBurn reports success. |
+
+More in [Troubleshooting](./Troubleshooting.mdx).
+
+---
+
+<BuyMeACoffeeButton />

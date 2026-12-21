@@ -1,0 +1,69 @@
+---
+title: ImgBurn — Burn CDs, DVDs, and Blu-rays on Windows
+description: Overview of ImgBurn, a free Windows disc burning tool, with links to guides for audio CDs, MP3 discs, data discs, video DVDs, and ISO images.
+tags: [Video Tools, ImgBurn, Windows, CD, DVD, Blu-ray, Disc Burning]
+keywords: [imgburn, burn cd, burn dvd, audio cd, mp3 cd, iso, blu-ray, windows, disc burning]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## What is ImgBurn?
+
+**ImgBurn** is a free, lightweight disc burning tool for Windows. It writes CDs, DVDs, HD DVDs, and Blu-ray discs, reads discs back to image files, builds images from folders, and verifies that a burn matches its source bit for bit. The last release (2.5.8.0) dates from 2013, but it still runs on Windows 10 and 11 and remains one of the most reliable burners available.
+
+ImgBurn pairs well with [yt-dlp](../yt-dlp/Docs/yt-dlp.mdx): download an album or video, then burn it to a disc that plays in a car stereo, a home CD player, or a standalone DVD player.
+
+---
+
+## Pick the Right Guide
+
+The right ImgBurn mode and settings depend on what has to read the disc. Use this table to pick a guide.
+
+| You want to... | Plays in | Guide |
+|----------------|----------|-------|
+| Burn music that plays in **any** CD player | Every CD player, car stereos, old boomboxes | [Audio CD](./Docs/Audio%20CD.mdx) |
+| Fit 10+ albums of MP3s on one disc | Players that list **MP3** support | [MP3 Data Disc](./Docs/MP3%20Data%20Disc.mdx) |
+| Back up files to DVD or Blu-ray | Computers | [Data Disc](./Docs/Data%20Disc.mdx) |
+| Make a DVD that plays in a DVD player | Standalone DVD players | [Video DVD](./Docs/Video%20DVD.mdx) |
+| Burn a downloaded ISO (Windows, Linux, games) | Whatever the ISO was made for | [ISO Images](./Docs/ISO%20Images.mdx) |
+| Copy a disc or save one as an ISO | Computers | [ISO Images](./Docs/ISO%20Images.mdx) |
+
+New to ImgBurn? Start with [Getting Started](./Docs/Getting%20Started.mdx) for installation, the five modes, and the handful of settings that matter on every burn.
+
+---
+
+## Audio CD vs. MP3 Disc
+
+This is the most common point of confusion, so it is worth spelling out before you burn anything.
+
+| | Audio CD | MP3 Data Disc |
+|-|----------|---------------|
+| What is on the disc | Uncompressed CD audio tracks, no files | Ordinary MP3 files in a file system |
+| Capacity | 74 or 80 minutes | ~700 MB (roughly 10 hours at 128 kbps) |
+| Compatibility | Every CD player ever made | Only players that advertise MP3 playback |
+| Track titles on screen | Only with CD-Text and a player that reads it | From file names or ID3 tags |
+| ImgBurn mode | **Write** mode with a `.cue` file | **Build** mode |
+| Best source files | WAV or FLAC | MP3 |
+
+If you are unsure what the target player supports, burn an **Audio CD**. It plays everywhere.
+
+---
+
+## Guides
+
+- [Getting Started](./Docs/Getting%20Started.mdx) — install, modes, media types, and the settings that matter
+- [Audio CD](./Docs/Audio%20CD.mdx) — Red Book audio discs from WAV, FLAC, or MP3 sources
+- [MP3 Data Disc](./Docs/MP3%20Data%20Disc.mdx) — MP3 discs for car stereos and MP3-capable players
+- [Data Disc](./Docs/Data%20Disc.mdx) — file backups on CD, DVD, and Blu-ray
+- [Video DVD](./Docs/Video%20DVD.mdx) — burning a `VIDEO_TS` folder so it plays in a DVD player
+- [ISO Images](./Docs/ISO%20Images.mdx) — write, create, and copy disc images
+- [Troubleshooting](./Docs/Troubleshooting.mdx) — common errors and fixes
+
+---
+
+<BuyMeACoffeeButton />

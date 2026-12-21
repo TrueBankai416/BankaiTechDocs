@@ -1,0 +1,146 @@
+---
+title: Burn an MP3 Disc with ImgBurn
+description: Build a data CD full of MP3 files that plays in car stereos and MP3-capable CD players, with the file naming, file system, and label settings that keep tracks in order.
+sidebar_position: 3
+tags: [Video Tools, ImgBurn, Windows, CD, MP3, Disc Burning]
+keywords: [imgburn, mp3 cd, mp3 disc, build mode, iso9660, joliet, car stereo, track order, volume label]
+last_update:
+  author: BankaiTech
+updates:
+  - date: 2026-12-20
+    note: "docs(video-tools): add ImgBurn disc burning guides"
+---
+
+import BuyMeACoffeeButton from '@site/src/components/BuyMeACoffeeButton';
+
+## What an MP3 Disc Is
+
+An MP3 disc is an ordinary data CD with MP3 files on it. The player reads the file system, finds the MP3s, and decodes them itself. A 700 MB CD-R holds roughly 10 hours of music at 128 kbps or about 5 hours at 256 kbps, compared with 80 minutes on an [Audio CD](./Audio%20CD.mdx).
+
+The catch is compatibility. Only players that list **MP3** (sometimes written "MP3 CD" or "CD-R/RW MP3") can play one. Nearly every car stereo made after about 2005 qualifies. Older home CD players and portable Discman-style units do not.
+
+---
+
+## Prepare the Files
+
+### Use MP3, not M4A, Opus, or FLAC
+
+Players that advertise MP3 playback often support nothing else on a data disc. Some also handle WMA or AAC, but you cannot count on it. If your files came from yt-dlp, download them as MP3:
+
+```bash
+yt-dlp -x --audio-format mp3 --audio-quality 0 "URL"
+```
+
+### Zero-pad the track numbers
+
+This is the single most important step. ISO9660 and Joliet require directory entries to be stored in sorted order, and ImgBurn sorts them for you. A player walks that order. Files named `1.`, `2.`, ... `10.` will play as 1, 10, 11, ..., 19, 2, 3.
+
+```
+# Wrong                       # Right
+1. First Track.mp3            01. First Track.mp3
+2. Second Track.mp3           02. Second Track.mp3
+10. Tenth Track.mp3           10. Tenth Track.mp3
+```
+
+Fix an existing folder from PowerShell:
+
+```powershell
+Get-ChildItem "C:\Path\To\Album\*.mp3" |
+  Where-Object { $_.Name -match '^(\d)\. ' } |
+  Rename-Item -NewName { $_.Name -replace '^(\d)\. ', '0$1. ' }
+```
+
+Or tell yt-dlp to do it from the start with a zero-padded playlist index:
+
+```bash
+yt-dlp -x --audio-format mp3 -o "%(playlist_index)02d. %(title)s.%(ext)s" "PLAYLIST_URL"
+```
+
+### Keep the folder structure shallow
+
+Most players handle one folder per album at the root of the disc. Many have hard limits, commonly around **8 folder levels deep**, **255 files per folder**, and **999 files per disc**. Stay well inside those. A good layout:
+
+```
+\Artist - Album One\01. Track.mp3
+\Artist - Album One\02. Track.mp3
+\Artist - Album Two\01. Track.mp3
+```
+
+For a single album, putting the files straight in the root works too.
+
+### Tags
+
+Players that show titles on screen read them from **ID3v2** tags, falling back to the file name. yt-dlp writes tags when you pass `--add-metadata` (or `--embed-metadata`). Some older head units only understand ID3v1 or ID3v2.3, not ID3v2.4. If titles show up blank, re-tag with a tool such as Mp3tag and choose ID3v2.3 in its options.
+
+---
+
+## Step by Step
+
+### 1. Open Build mode
+
+Open ImgBurn and choose **Write files/folders to disc** (or **Mode → Build**, then **Output → Device**).
+
+### 2. Add the files
+
+Drag the album folders (or files) into the **Source** box, or use the folder and file icons to browse. Adding a **folder** keeps it as a folder on the disc. Adding **files** places them in the root.
+
+Click the **calculator** icon at the bottom right of the Source box to size the compilation. The information panel on the right shows the total against the capacity of the blank disc.
+
+:::tip
+If you rename or move files after adding them, remove and re-add them. ImgBurn keeps the paths you gave it, and a missing file aborts the build.
+:::
+
+### 3. Options tab
+
+| Setting | Value | Why |
+|---------|-------|-----|
+| **Data Type** | MODE1/2048 | Default. Leave it. |
+| **File System** | **ISO9660 + Joliet** | Players read the ISO9660 table. Joliet carries long, mixed-case names for players and PCs that can use them. UDF is not needed for a CD and some players choke on it. |
+| **Recurse Subdirectories** | Ticked | So folders you add are included with their contents. |
+| **Include Hidden Files** / **Include System Files** | Unticked | Keeps `desktop.ini` and `Thumbs.db` off the disc. |
+| **Preserve Full Pathnames** | Unticked | Otherwise the disc gets `\Users\You\Music\...` folders. |
+
+### 4. Labels tab
+
+Type a label in the **ISO9660** field using only capital letters, digits, and underscores. Tick **Synchronised Editing** first so the same label is copied to Joliet. Joliet labels are limited to 16 characters, so the copy may be truncated. That is cosmetic. The label is what the player or PC displays as the disc name.
+
+### 5. Advanced → Restrictions
+
+Leave the defaults unless ImgBurn complains about file names. If it warns that a name is too long for ISO9660, choose **Yes** when it offers to adjust the restrictions. It will relax the ISO9660 level while Joliet keeps the full names. Alternatively, shorten the file names.
+
+### 6. Device tab
+
+- **Write Speed**: **8x** or **16x** for a disc headed to a car or a standalone player.
+- **Verify**: ticked.
+- **Test Mode**: unticked.
+
+### 7. Insert a CD-R and burn
+
+Use **CD-R**. Click the **Build** button (the folder-to-disc icon). ImgBurn may ask to confirm the volume label or point out a settings change. Read the prompt, answer, and wait for **Operation Successfully Completed!**
+
+ImgBurn always writes a single, closed session. There is no separate "finalise" step, so the disc is readable in players as soon as verification finishes.
+
+---
+
+## Why Not a DVD?
+
+Some players list "MP3 DVD" support and can read a 4.7 GB DVD-R full of MP3s. Most car stereos cannot. Unless the manual says DVD data discs are supported, stay with CD-R. The build steps are identical if you do use a DVD. Just insert DVD-R media instead.
+
+---
+
+## Common Problems
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| Tracks play in the wrong order | Track numbers not zero-padded | Rename, re-add, re-burn. |
+| Player says "No Disc" or "Error" | Disc is CD-RW, or player does not support MP3 | Burn on CD-R. Check the manual. If the player has no MP3 support, burn an [Audio CD](./Audio%20CD.mdx). |
+| Some files are skipped | Files are not MP3 (M4A, Opus, FLAC) or exceed the player's bitrate limit | Convert to MP3. Some players cap at 320 kbps CBR and dislike VBR. |
+| Folders missing | Recurse Subdirectories unticked, or folder depth exceeds player limit | Tick the option. Flatten the layout. |
+| Titles show as file names or blank | Player cannot read the ID3 version used | Re-tag as ID3v2.3. |
+| Disc skips at high volume or on bumps | Burned too fast, or cheap media | Re-burn at 8x on Verbatim or Taiyo Yuden CD-R. |
+
+More in [Troubleshooting](./Troubleshooting.mdx).
+
+---
+
+<BuyMeACoffeeButton />
