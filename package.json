@@ -59,7 +59,7 @@
     "prettier": "^3.9.10",
     "process": "^0.11.10",
     "typescript": "~7.1.2",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.79.0"
   },
   "browserslist": {
     "production": [
